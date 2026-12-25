@@ -40,7 +40,7 @@ export function buildPlanetAtmosphere(
   const atmoColor = new THREE.Color(cfg.atmosphereColor);
 
   const innerRadiusScale = cfg.key === 'earth' ? 1.018 : 1.012;
-  const innerGeo = new THREE.SphereGeometry(cfg.radius * innerRadiusScale, 96, 72);
+  const innerGeo = new THREE.SphereGeometry(cfg.radius * innerRadiusScale, 64, 48);
   if (cfg.oblateness) innerGeo.scale(1, cfg.oblateness, 1);
 
   const innerMaterial = new THREE.ShaderMaterial({
@@ -67,7 +67,7 @@ export function buildPlanetAtmosphere(
   const outerBandScale =
     cfg.key === 'venus' ? 1.068 : cfg.key === 'earth' ? 1.064 : cfg.key === 'neptune' ? 1.058 : 1.05;
   const shellRadius = cfg.radius * (outerBandScale + 0.02);
-  const outerGeo = new THREE.SphereGeometry(shellRadius, 96, 72);
+  const outerGeo = new THREE.SphereGeometry(shellRadius, 64, 48);
 
   const outerMaterial = new THREE.ShaderMaterial({
     uniforms: {

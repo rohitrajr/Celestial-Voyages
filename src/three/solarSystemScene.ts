@@ -256,6 +256,8 @@ export class SolarSystemEngine {
   private lastEmittedHoverX = -999;
   private lastEmittedHoverY = -999;
   private lastEmittedHoverProgress = -1;
+  private lastHotspotsEmpty = true;
+  private lastHotspotsKey = '';
 
   // Pointer drag + parallax state
   private isDragging = false;
@@ -313,15 +315,14 @@ export class SolarSystemEngine {
       antialias: !this.isSoftwareGl,
       powerPreference: 'high-performance',
       alpha: false,
-      preserveDrawingBuffer: true,
+      preserveDrawingBuffer: false,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = initialOptions.exposure || 1.08;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(width, height);
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = false;
     this.renderer.setClearColor(0x030408, 1);
     container.appendChild(this.renderer.domElement);
 
@@ -385,7 +386,7 @@ export class SolarSystemEngine {
 
     this.lastTimestamp = performance.now();
     this.startLoop();
-    this.scheduleNextHdUpgrade(700);
+    this.scheduleNextHdUpgrade(1400);
   }
 
   public updateOptions(next: Partial<SceneOptions>) {
@@ -419,7 +420,9 @@ export class SolarSystemEngine {
     this.transitionStartCam.copy(this.camera.position);
     this.getCurrentLookPoint(this.transitionStartLook);
     this.mode = 'entering';
-    this.callbacks.onHotspotsUpdate?.([]);
+      this.lastHotspotsEmpty = true;
+      this.lastHotspotsKey = '';
+      this.callbacks.onHotspotsUpdate?.([]);
     this.callbacks.onModeChange?.('entering', 0, 'Approaching Orbital Perimeter');
   }
 
@@ -734,8 +737,9 @@ export class SolarSystemEngine {
     // Fast lightweight textures on reload so the solar system opens almost instantaneously
     const bootW = 256;
     const bootH = 128;
-    const hdW = this.isSoftwareGl ? 1024 : 2048;
-    const hdH = this.isSoftwareGl ? 512 : 1024;
+    const isSmallScreen = this.container.clientWidth < 768;
+    const hdW = this.isSoftwareGl || isSmallScreen ? 512 : 1024;
+    const hdH = this.isSoftwareGl || isSmallScreen ? 256 : 512;
 
     const factories: Record<Exclude<PlanetKey, 'sun'>, (w: number, h: number) => PlanetTextureSet> = {
       mercury: (w, h) => createMercuryTextures(w, h, maxAniso),
@@ -781,7 +785,7 @@ export class SolarSystemEngine {
       const texSet = factories[cfg.key](bootW, bootH);
       let activeTexSet = texSet;
 
-      const sphereGeo = new THREE.SphereGeometry(cfg.radius, 96, 72);
+      const sphereGeo = new THREE.SphereGeometry(cfg.radius, 64, 48);
       if (cfg.oblateness) sphereGeo.scale(1, cfg.oblateness, 1);
 
       const planetMatParams: THREE.MeshStandardMaterialParameters = {
@@ -811,7 +815,7 @@ export class SolarSystemEngine {
       let cloudMat: THREE.MeshStandardMaterial | undefined;
       let nightMat: THREE.ShaderMaterial | undefined;
       if (cfg.key === 'earth' && texSet.cloudsMap && texSet.nightMap) {
-        const nightGeo = new THREE.SphereGeometry(cfg.radius * 1.003, 64, 48);
+        const nightGeo = new THREE.SphereGeometry(cfg.radius * 1.003, 48, 32);
         nightMat = new THREE.ShaderMaterial({
           uniforms: { uNightMap: { value: texSet.nightMap }, uSunPosition: { value: _sunPos } },
           vertexShader: EARTH_NIGHT_LIGHTS_VERTEX_SHADER,
@@ -823,7 +827,7 @@ export class SolarSystemEngine {
         this.disposables.push(nightGeo, nightMat);
         spinGroup.add(new THREE.Mesh(nightGeo, nightMat));
 
-        const cloudGeo = new THREE.SphereGeometry(cfg.radius * 1.015, 64, 48);
+        const cloudGeo = new THREE.SphereGeometry(cfg.radius * 1.015, 48, 32);
         cloudMat = new THREE.MeshStandardMaterial({
           map: texSet.cloudsMap,
           transparent: true,
@@ -1011,7 +1015,7 @@ export class SolarSystemEngine {
   }
 
   private buildAsteroidBelt() {
-    const count = 1600;
+    const count = 1200;
     const baseGeo = new THREE.DodecahedronGeometry(1, 0);
     const posAttr = baseGeo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < posAttr.count; i++) {
@@ -1262,11 +1266,15 @@ export class SolarSystemEngine {
   }
 
   private emitHotspots(now: number) {
-    if (!this.callbacks.onHotspotsUpdate || now - this.lastHotspotEmit < 32) return;
+    if (!this.callbacks.onHotspotsUpdate || now - this.lastHotspotEmit < 48) return;
     this.lastHotspotEmit = now;
 
     if (!this.options.showHotspots || this.flybyActive || this.mode !== 'solar') {
-      this.callbacks.onHotspotsUpdate([]);
+      if (!this.lastHotspotsEmpty) {
+        this.lastHotspotsEmpty = true;
+        this.lastHotspotsKey = '';
+        this.callbacks.onHotspotsUpdate([]);
+      }
       return;
     }
 
@@ -1276,7 +1284,11 @@ export class SolarSystemEngine {
     const distFromStop = Math.abs(this.options.scrollProgress * numStops - activeIndex);
 
     if (!activeDest || !activeDest.planetConfig || activeDest.hotspots.length === 0 || distFromStop > 0.24) {
-      this.callbacks.onHotspotsUpdate([]);
+      if (!this.lastHotspotsEmpty) {
+        this.lastHotspotsEmpty = true;
+        this.lastHotspotsKey = '';
+        this.callbacks.onHotspotsUpdate([]);
+      }
       return;
     }
 
@@ -1286,6 +1298,7 @@ export class SolarSystemEngine {
     const width = this.container.clientWidth;
     const height = this.container.clientHeight;
     const results: ProjectedHotspot[] = [];
+    let key = '';
     runtime.spinGroup.updateMatrixWorld(true);
 
     for (const hs of activeDest.hotspots) {
@@ -1302,17 +1315,24 @@ export class SolarSystemEngine {
       const sx = (_proj.x * 0.5 + 0.5) * width;
       const sy = (-_proj.y * 0.5 + 0.5) * height;
       const onScreen = _proj.z < 1 && sx > 24 && sx < width - 24 && sy > 70 && sy < height - 80;
+      const visible = onScreen && (facing > -0.05 || (hs.radiusScale ?? 1) > 1.25);
 
+      key += `${hs.id}:${visible ? 1 : 0}:${Math.round(sx)},${Math.round(sy)}|`;
       results.push({
         id: hs.id,
         label: hs.label,
         summary: hs.summary,
         x: sx,
         y: sy,
-        visible: onScreen && (facing > -0.05 || (hs.radiusScale ?? 1) > 1.25),
+        visible,
       });
     }
-    this.callbacks.onHotspotsUpdate(results);
+
+    if (key !== this.lastHotspotsKey) {
+      this.lastHotspotsKey = key;
+      this.lastHotspotsEmpty = false;
+      this.callbacks.onHotspotsUpdate(results);
+    }
   }
 
   private stepSolarSimulation(dt: number) {
@@ -1494,7 +1514,7 @@ export class SolarSystemEngine {
     const height = Math.max(1, this.container.clientHeight);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(width, height);
   }
 
@@ -1646,8 +1666,10 @@ export class SolarSystemEngine {
     this.lastPinchDist = dist;
   }
 
-  private scheduleNextHdUpgrade(delayMs = 90) {
-    this.textureManager.startQueue(() => this.enforceMaxAnisotropyOnScene(this.scene), delayMs);
+  private scheduleNextHdUpgrade(delayMs = 1400) {
+    this.textureManager.startQueue(() => {
+      // Textures created by factories already apply maxAniso; avoid full-scene traversal hitches.
+    }, delayMs);
   }
 
   public dispose() {

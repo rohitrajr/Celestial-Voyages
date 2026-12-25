@@ -1022,7 +1022,7 @@ export function createNeptuneTextures(width: number, height: number, maxAniso: n
 }
 
 export function createRingTexture(kind: 'saturn' | 'uranus', maxAniso = 1): THREE.DataTexture {
-  const width = 2048;
+  const width = 1024;
   const height = 4;
   const data = new Uint8Array(width * height * 4);
   const rand = makeSeededRandom(kind === 'saturn' ? 777 : 999);

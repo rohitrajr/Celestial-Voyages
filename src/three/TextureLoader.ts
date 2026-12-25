@@ -33,11 +33,15 @@ export class PlanetTextureManager {
     }
   }
 
-  public startQueue(onScenePassComplete: () => void, delayMs = 600): void {
+  public startQueue(onScenePassComplete: () => void, delayMs = 1200): void {
     if (this.disposed || this.queue.length === 0) return;
     const runNext = () => {
       this.timer = null;
       if (this.disposed) return;
+      if (typeof document !== 'undefined' && document.hidden) {
+        this.startQueue(onScenePassComplete, 1500);
+        return;
+      }
       const nextKey = this.queue.shift();
       if (nextKey) {
         const task = this.tasks.get(nextKey);
@@ -46,14 +50,14 @@ export class PlanetTextureManager {
         onScenePassComplete();
       }
       if (this.queue.length > 0) {
-        this.startQueue(onScenePassComplete, 320);
+        this.startQueue(onScenePassComplete, 520);
       }
     };
     this.timer = window.setTimeout(() => {
       if (this.disposed) return;
       const idleCb = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
       if (typeof idleCb === 'function') {
-        idleCb(runNext, { timeout: 500 });
+        idleCb(runNext, { timeout: 900 });
       } else {
         runNext();
       }
