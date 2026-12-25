@@ -1,0 +1,6 @@
+{
+  "name": "Celestial Voyages",
+  "description": "A cinematic, scroll-driven 3D solar system journey and virtual space tourism experience by Celestial Voyages.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

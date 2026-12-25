@@ -1,0 +1,135 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-obsidian: #030408;
+  --color-panel: rgba(8, 10, 16, 0.82);
+  --color-champagne: #d4a85f;
+  --color-champagne-soft: #e6c68a;
+  --color-ink: #f2f4f8;
+  --color-ink-muted: #9aa3b2;
+  --color-hairline: rgba(255, 255, 255, 0.11);
+}
+
+:root {
+  color-scheme: dark;
+  background-color: #030408;
+  color: #f2f4f8;
+  font-family: var(--font-sans);
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100%;
+  background-color: #030408;
+}
+
+body {
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(212, 168, 95, 0.35) #05070c;
+}
+
+body::-webkit-scrollbar {
+  width: 6px;
+}
+
+body::-webkit-scrollbar-track {
+  background: #05070c;
+}
+
+body::-webkit-scrollbar-thumb {
+  background: rgba(212, 168, 95, 0.3);
+  border-radius: 999px;
+}
+
+body::-webkit-scrollbar-thumb:hover {
+  background: rgba(212, 168, 95, 0.55);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-data {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.glass-panel {
+  background-color: rgba(7, 9, 15, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.glass-panel-subtle {
+  background-color: rgba(7, 9, 15, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+@keyframes scrollCueLine {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(115%);
+    opacity: 0;
+  }
+}
+
+.animate-scroll-cue {
+  animation: scrollCueLine 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes cinemaFadeOut {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.cinema-intro-curtain {
+  animation: cinemaFadeOut 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0s forwards;
+}
+
+@keyframes subtleRise {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-subtle-rise {
+  animation: subtleRise 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-scroll-cue,
+  .animate-subtle-rise {
+    animation: none !important;
+  }
+  .cinema-intro-curtain {
+    animation-duration: 0.2s !important;
+    animation-delay: 0s !important;
+  }
+}

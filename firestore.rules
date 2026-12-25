@@ -1,0 +1,344 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Primitives ----------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Single authorized administrator email (verified) OR trusted /admins/{uid} entry
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'rr9831204@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList(listVal, maxItems) {
+      return listVal is list &&
+        listVal.size() <= maxItems &&
+        (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    function isValidRouteId(val) {
+      return val in ['lunar-discovery', 'rocky-worlds', 'outer-voyage', 'grand-solar'];
+    }
+
+    function isValidPackageId(val) {
+      return val in ['explorer', 'premium', 'luxury'];
+    }
+
+    function isValidBookingStatus(val) {
+      return val in ['pending', 'approved', 'declined', 'cancelled'];
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidAdminRecord(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'createdAt']) &&
+        data.uid == uid &&
+        isValidString(data.email, 5, 200) &&
+        data.role == 'admin' &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'preferredSeat', 'createdAt', 'updatedAt']) &&
+        data.uid == uid &&
+        isValidString(data.email, 5, 200) &&
+        isValidString(data.displayName, 1, 120) &&
+        (!('preferredSeat' in data) || isValidString(data.preferredSeat, 0, 8)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data, bookingId) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'customerName', 'customerEmail', 'departureDate',
+          'passengers', 'routeId', 'routeName', 'packageId', 'packageName',
+          'requestedSeats', 'assignedSeats', 'specialRequests', 'estimatedTotalUsd',
+          'status', 'adminNote', 'emailStatus', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerUid', 'customerName', 'customerEmail', 'departureDate',
+          'passengers', 'routeId', 'routeName', 'packageId', 'packageName',
+          'requestedSeats', 'assignedSeats', 'flightId', 'specialRequests',
+          'estimatedTotalUsd', 'status', 'adminNote', 'emailStatus', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == bookingId &&
+        isValidId(data.ownerUid) &&
+        isValidString(data.customerName, 2, 120) &&
+        isValidString(data.customerEmail, 5, 200) &&
+        isValidString(data.departureDate, 4, 32) &&
+        data.passengers is number && data.passengers >= 1 && data.passengers <= 20 &&
+        isValidRouteId(data.routeId) &&
+        isValidString(data.routeName, 2, 80) &&
+        isValidPackageId(data.packageId) &&
+        isValidString(data.packageName, 2, 40) &&
+        isValidStringList(data.requestedSeats, 20) &&
+        isValidStringList(data.assignedSeats, 20) &&
+        (!('flightId' in data) || data.flightId == '' || isValidId(data.flightId)) &&
+        isValidString(data.specialRequests, 0, 1200) &&
+        data.estimatedTotalUsd is number && data.estimatedTotalUsd >= 0 && data.estimatedTotalUsd <= 50000000 &&
+        isValidBookingStatus(data.status) &&
+        isValidString(data.adminNote, 0, 800) &&
+        data.emailStatus in ['pending', 'accepted', 'not_configured', 'failed'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFlight(data, flightId) {
+      return data.keys().hasAll([
+          'id', 'flightCode', 'spaceplaneName', 'routeId', 'routeName',
+          'departureDate', 'departureWindow', 'status', 'totalSeats',
+          'bookedSeatsCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'flightCode', 'spaceplaneName', 'routeId', 'routeName',
+          'departureDate', 'departureWindow', 'status', 'totalSeats',
+          'bookedSeatsCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == flightId &&
+        isValidString(data.flightCode, 2, 24) &&
+        isValidString(data.spaceplaneName, 2, 80) &&
+        isValidRouteId(data.routeId) &&
+        isValidString(data.routeName, 2, 80) &&
+        isValidString(data.departureDate, 4, 32) &&
+        isValidString(data.departureWindow, 1, 64) &&
+        data.status in ['scheduled', 'boarding', 'departed', 'arrived', 'cancelled'] &&
+        data.totalSeats is number && data.totalSeats == 20 &&
+        data.bookedSeatsCount is number && data.bookedSeatsCount >= 0 && data.bookedSeatsCount <= 20 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSeatAssignment(data, seatId) {
+      return seatId.matches('^[1-5][A-D]$') &&
+        data.keys().hasAll(['seatId', 'status', 'bookingId', 'passengerName', 'updatedAt']) &&
+        data.keys().hasOnly(['seatId', 'status', 'bookingId', 'passengerName', 'updatedAt']) &&
+        data.seatId == seatId &&
+        data.status in ['available', 'reserved', 'blocked'] &&
+        isValidString(data.bookingId, 0, 64) &&
+        isValidString(data.passengerName, 0, 120) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTourPackage(data, tourId) {
+      return data.keys().hasAll([
+          'id', 'name', 'packageLabel', 'tagline', 'description',
+          'durationLabel', 'basePriceUsd', 'stopLabels', 'previewImage',
+          'active', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'packageLabel', 'tagline', 'description',
+          'durationLabel', 'basePriceUsd', 'stopLabels', 'previewImage',
+          'active', 'updatedAt'
+        ]) &&
+        data.id == tourId &&
+        isValidString(data.name, 2, 80) &&
+        isValidString(data.packageLabel, 1, 40) &&
+        isValidString(data.tagline, 0, 200) &&
+        isValidString(data.description, 0, 1200) &&
+        isValidString(data.durationLabel, 1, 64) &&
+        data.basePriceUsd is number && data.basePriceUsd >= 0 && data.basePriceUsd <= 10000000 &&
+        isValidStringList(data.stopLabels, 12) &&
+        isValidString(data.previewImage, 0, 300) &&
+        data.active is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data, notifId) {
+      return data.keys().hasAll(['id', 'bookingId', 'recipient', 'kind', 'deliveryStatus', 'summary', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'bookingId', 'recipient', 'kind', 'deliveryStatus', 'summary', 'createdAt']) &&
+        data.id == notifId &&
+        isValidString(data.bookingId, 0, 64) &&
+        isValidString(data.recipient, 5, 200) &&
+        data.kind in ['admin_new_booking', 'customer_approved', 'customer_declined', 'flight_update'] &&
+        data.deliveryStatus in ['accepted', 'not_configured', 'failed'] &&
+        isValidString(data.summary, 1, 320) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+          'adminEmail', 'emailProviderLabel', 'autoNotifyAdmin',
+          'autoNotifyCustomerOnStatus', 'maintenanceBanner', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'adminEmail', 'emailProviderLabel', 'autoNotifyAdmin',
+          'autoNotifyCustomerOnStatus', 'maintenanceBanner', 'updatedAt'
+        ]) &&
+        isValidString(data.adminEmail, 5, 200) &&
+        isValidString(data.emailProviderLabel, 1, 80) &&
+        data.autoNotifyAdmin is bool &&
+        data.autoNotifyCustomerOnStatus is bool &&
+        isValidString(data.maintenanceBanner, 0, 240) &&
+        data.updatedAt is timestamp;
+    }
+
+    // ---------- Connection Check Document ----------
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // ---------- Admin Registry ----------
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isAdmin() && isValidAdminRecord(incoming(), uid) && incoming().createdAt == request.time;
+      allow update: if isValidId(uid) && isAdmin() && isValidAdminRecord(incoming(), uid) && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // ---------- Customer Profiles (Separated from Admin Roles) ----------
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isVerified() && request.auth.uid == uid &&
+        isValidUserProfile(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) && isValidUserProfile(incoming(), uid) && (
+        (
+          isVerified() && request.auth.uid == uid &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredSeat', 'updatedAt'])
+        ) ||
+        isAdmin()
+      );
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // ---------- Booking Inquiries ----------
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(bookingId) && isVerified() &&
+        isValidBooking(incoming(), bookingId) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().assignedSeats.size() == 0 &&
+        incoming().adminNote == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(bookingId) && isValidBooking(incoming(), bookingId) && (
+        (
+          isAdmin() &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'assignedSeats', 'flightId', 'departureDate', 'adminNote', 'emailStatus', 'updatedAt'
+          ])
+        ) ||
+        (
+          isVerified() &&
+          existing().ownerUid == request.auth.uid &&
+          existing().status == 'pending' &&
+          incoming().status == 'cancelled' &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    // ---------- Spaceplane Flights & Atomic 20-Seat Map ----------
+    match /flights/{flightId} {
+      allow get, list: if true;
+      allow create: if isValidId(flightId) && isAdmin() &&
+        isValidFlight(incoming(), flightId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(flightId) && isAdmin() &&
+        isValidFlight(incoming(), flightId) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'flightCode', 'spaceplaneName', 'routeId', 'routeName',
+          'departureDate', 'departureWindow', 'status', 'bookedSeatsCount', 'updatedAt'
+        ]);
+      allow delete: if isValidId(flightId) && isAdmin();
+
+      match /seats/{seatId} {
+        allow get, list: if isAdmin();
+        allow create: if isValidId(flightId) && isAdmin() &&
+          isValidSeatAssignment(incoming(), seatId) &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/flights/$(flightId));
+        allow update: if isValidId(flightId) && isAdmin() &&
+          isValidSeatAssignment(incoming(), seatId) &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'bookingId', 'passengerName', 'updatedAt'
+          ]);
+        allow delete: if isValidId(flightId) && isAdmin();
+      }
+    }
+
+    // ---------- Editable Tour Packages ----------
+    match /tours/{tourId} {
+      allow get, list: if true;
+      allow create: if isValidId(tourId) && isAdmin() &&
+        isValidTourPackage(incoming(), tourId) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(tourId) && isAdmin() &&
+        isValidTourPackage(incoming(), tourId) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'packageLabel', 'tagline', 'description',
+          'durationLabel', 'basePriceUsd', 'stopLabels', 'previewImage',
+          'active', 'updatedAt'
+        ]);
+      allow delete: if isValidId(tourId) && isAdmin();
+    }
+
+    // ---------- Admin-Only Notification Logs & Operational Settings ----------
+    match /notifications/{notificationId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(notificationId) && isAdmin() &&
+        isValidNotification(incoming(), notificationId) &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /settings/{settingId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isValidId(settingId) && isAdmin() &&
+        isValidSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}
